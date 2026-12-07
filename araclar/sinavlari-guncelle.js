@@ -1,10 +1,12 @@
-// Atılım arasınav programı sayfalarından seçili derslerin sınavlarını çekip sinavlar.js'i yeniden yazar.
+// Atılım arasınav ve final programı sayfalarından seçili derslerin sınavlarını çekip sinavlar.js'i yeniden yazar.
 // Kullanım (repo kökünden):  node araclar/sinavlari-guncelle.js
 // Bağımlılık yok, Node 18+ yeterli.
 const fs = require('fs');
 const path = require('path');
 
-const KAYNAK = 'https://dersprogramiyukle.atilim.edu.tr/20262027guzarasinav';
+// Dönemler: [tür, klasör]. Yeni dönemde klasör adlarını güncelle (ör. 20262027bahararasinav).
+const KOK = 'https://dersprogramiyukle.atilim.edu.tr';
+const DONEMLER = [['Arasınav', '20262027guzarasinav'], ['Final', '20262027guzfinal']];
 const SAYFALAR = ['muh', 'servis', 'fef', 'isletme']; // fakülte klasörleri; tablo index_files/sheet001.htm içinde
 
 // Takip edilen dersler: [ders kodu, takvimde görünecek ad]
@@ -48,7 +50,7 @@ const DERSLER = [
   ['ISE353', 'Bilgi Sistemleri Geliştirilmesi'],
 ];
 // Listede olup sınav programında bulunamayan dersler (sitede bilgi olarak gösterilir)
-const BULUNAMAYAN = ['Kariyer Planlama', 'Üniversite Hayatına Giriş'];
+const BULUNAMAYAN = ['Kariyer Planlama', 'Üniversite Hayatına Giriş']; // her iki dönemde de
 
 const AYLAR = { ocak: 1, şubat: 2, mart: 3, nisan: 4, mayıs: 5, haziran: 6, temmuz: 7, ağustos: 8, eylül: 9, ekim: 10, kasım: 11, aralık: 12 };
 const pad = (n) => String(n).padStart(2, '0');
@@ -88,8 +90,8 @@ function compressSections(list) {
 async function main() {
   const wanted = new Map(DERSLER);
   const groups = new Map();
-  for (const sayfa of SAYFALAR) {
-    const url = `${KAYNAK}/${sayfa}/index_files/sheet001.htm`;
+  for (const [kind, klasor] of DONEMLER) for (const sayfa of SAYFALAR) {
+    const url = `${KOK}/${klasor}/${sayfa}/index_files/sheet001.htm`;
     const res = await fetch(url);
     if (!res.ok) { console.warn(`! ${url} → ${res.status}, atlandı`); continue; }
     for (const cells of rows(await res.text())) {
@@ -104,8 +106,8 @@ async function main() {
       if (!date) { console.warn(`! Tarih okunamadı: ${cells.join(' | ')}`); continue; }
       const start = parseTime(cells[i + 4] || '');
       const end = parseTime(cells[i + 5] || '');
-      const key = [code, title, date, start, end].join('|');
-      if (!groups.has(key)) groups.set(key, { code, course: wanted.get(code), title, date, start, end, secRooms: new Map() });
+      const key = [kind, code, title, date, start, end].join('|');
+      if (!groups.has(key)) groups.set(key, { kind, code, course: wanted.get(code), title, date, start, end, secRooms: new Map() });
       const g = groups.get(key);
       const sec = m[3] ? pad(+m[3]) : '';
       const prev = g.secRooms.get(sec);
@@ -122,24 +124,29 @@ async function main() {
       if (sec) byRooms.get(rooms).push(sec);
     }
     return {
-      code: g.code, course: g.course, title: g.title, date: g.date, start: g.start, end: g.end,
+      kind: g.kind, code: g.code, course: g.course, title: g.title, date: g.date, start: g.start, end: g.end,
       sections: compressSections([...g.secRooms.keys()].filter(Boolean)),
       rooms: [...byRooms].map(([rooms, secs]) => ({ sections: compressSections(secs), rooms })),
     };
   }).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start) || a.code.localeCompare(b.code));
 
   const found = new Set(exams.map((e) => e.code));
-  const missing = [...BULUNAMAYAN, ...DERSLER.filter(([c]) => !found.has(c)).map(([, n]) => n)];
+  const missing = Object.fromEntries(DONEMLER.map(([kind]) => {
+    const has = new Set(exams.filter((e) => e.kind === kind).map((e) => e.code));
+    return [kind, [...BULUNAMAYAN, ...DERSLER.filter(([c]) => !has.has(c)).map(([, n]) => n)]];
+  }));
+  const kaynak = DONEMLER.map(([kind, klasor]) => [kind, `${KOK}/${klasor}/muh/`]);
 
   const out = `// Bu dosya araclar/sinavlari-guncelle.js ile üretildi; elle düzenleme yerine script'i çalıştır.
-// Kaynak: ${KAYNAK}/{${SAYFALAR.join(',')}}  ·  Güncelleme: ${new Date().toISOString().slice(0, 10)}
-window.SINAV_KAYNAK = ${JSON.stringify(KAYNAK + '/muh/')};
+// Kaynak: ${DONEMLER.map(([, k]) => `${KOK}/${k}`).join(' , ')} /{${SAYFALAR.join(',')}}  ·  Güncelleme: ${new Date().toISOString().slice(0, 10)}
+window.SINAV_KAYNAK = ${JSON.stringify(kaynak)};
 window.SINAV_DERSLER = ${JSON.stringify(DERSLER.filter(([c]) => found.has(c)), null, 0)};
 window.SINAV_BULUNAMAYAN = ${JSON.stringify(missing)};
 window.SINAVLAR = ${JSON.stringify(exams, null, 1)};
 `;
   fs.writeFileSync(path.join(__dirname, '..', 'sinavlar.js'), out);
-  console.log(`${exams.length} sınav yazıldı (${found.size}/${DERSLER.length} ders). Bulunamayan: ${missing.join(', ') || '-'}`);
+  console.log(`${exams.length} sınav yazıldı (${found.size}/${DERSLER.length} ders).`);
+  for (const [kind] of DONEMLER) console.log(`  ${kind}: ${exams.filter((e) => e.kind === kind).length} sınav · bulunamayan: ${missing[kind].join(', ') || '-'}`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

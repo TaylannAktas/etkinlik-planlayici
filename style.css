@@ -137,6 +137,8 @@ body {
 .chip.exam { font-weight: 600; color: #fff; background: var(--c); }
 .day-list li.exam { background: color-mix(in srgb, var(--c) 16%, var(--panel)); }
 .day-list li.exam strong { color: var(--c); }
+.day-list li.exam .kind { font-style: normal; font-size: .72em; font-weight: 700; padding: 1px 6px; border-radius: 999px; vertical-align: middle; border: 1px solid var(--c); }
+.day-list li.exam .kind.final { background: var(--c); color: #fff; }
 .day-exams:not(:empty) { margin-bottom: 10px; }
 .overlay-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .overlay-btn[aria-pressed="true"]::before { content: "✓ "; }

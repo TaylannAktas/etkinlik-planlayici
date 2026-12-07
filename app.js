@@ -537,6 +537,7 @@ const EXAM_RED = '#ff1f3d'; // bütün sınavlar parlak kırmızı
 const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const fromIso = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const examTime = (e) => (e.start && e.end ? `${e.start}–${e.end}` : e.start || 'Saat belirtilmemiş');
+const isFinal = (e) => e.kind === 'Final';
 
 let ownExams = load(OWN_EXAMS_KEY, []);
 let EXAMS = [];
@@ -564,8 +565,8 @@ const examsOn = (day) => { const k = isoDate(day); return EXAMS.filter((e) => e.
 const examChips = (day) => examsOn(day).map((e) => ({
   color: EXAM_RED,
   cls: 'exam',
-  label: `${e.start || ''} ${e.code}`.trim(),
-  title: info('Sınav', e.course, e.title, examTime(e)),
+  label: `${e.start || ''} ${e.code}${isFinal(e) ? ' F' : ''}`.trim(),
+  title: info(e.kind || 'Sınav', e.course, e.title, examTime(e)),
 }));
 
 let overlay = load(OVERLAY_KEY, false) === true;
@@ -611,6 +612,12 @@ function examItem(e) {
   li.innerHTML = '<span class="t"></span><div><strong></strong><span class="sub"></span></div>';
   li.querySelector('.t').innerHTML = e.start ? `${e.start}<br>${e.end || ''}` : 'Saat<br>yok';
   li.querySelector('strong').textContent = e.course;
+  if (e.kind) {
+    const tag = document.createElement('em');
+    tag.className = `kind${isFinal(e) ? ' final' : ''}`;
+    tag.textContent = e.kind;
+    li.querySelector('strong').append(' ', tag);
+  }
   li.querySelector('.sub').textContent = info(e.code !== e.course && e.code, e.title, e.sections && `Şube ${e.sections}`, e.own && 'Elle eklendi');
   const div = li.querySelector('div');
   for (const r of e.rooms || []) {
@@ -752,7 +759,7 @@ function renderSearch() {
     const li = document.createElement('li');
     li.innerHTML = '<button type="button"><span class="d"></span><span class="c"></span><span class="m"></span></button>';
     li.querySelector('.d').textContent = fromIso(e.date).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', weekday: 'short' });
-    li.querySelector('.c').textContent = info(e.code, e.course, e.title);
+    li.querySelector('.c').textContent = info(e.kind, e.code, e.course, e.title);
     li.querySelector('.m').textContent = examTime(e);
     li.querySelector('button').onclick = () => {
       if (hiddenCourses.has(e.code)) { hiddenCourses.delete(e.code); store(EXAM_HIDDEN_KEY, [...hiddenCourses]); renderExamSidebar(); }
@@ -770,15 +777,19 @@ $('ex-search').onkeydown = (ev) => {
   if (ev.key === 'Enter') { const b = $('ex-search-results').querySelector('button'); if (b) b.click(); }
 };
 
-const missing = window.SINAV_BULUNAMAYAN || [];
+// SINAV_BULUNAMAYAN: { Arasınav: [...], Final: [...] }, SINAV_KAYNAK: [[tür, url], ...]
 $('ex-source').innerHTML = '';
-if (missing.length) $('ex-source').append(`Sınavı bulunamayan dersler: ${missing.join(', ')}. `);
-if (window.SINAV_KAYNAK) {
-  const a = document.createElement('a');
-  a.href = window.SINAV_KAYNAK; a.target = '_blank'; a.rel = 'noopener';
-  a.textContent = 'Kaynak: Atılım arasınav programı';
-  $('ex-source').append(a);
+for (const [kind, list] of Object.entries(window.SINAV_BULUNAMAYAN || {})) {
+  if (list.length) $('ex-source').append(`${kind} programında bulunamayan dersler: ${list.join(', ')}. `);
 }
+const sources = window.SINAV_KAYNAK || [];
+if (sources.length) $('ex-source').append('Kaynak: ');
+sources.forEach(([kind, url], i) => {
+  const a = document.createElement('a');
+  a.href = url; a.target = '_blank'; a.rel = 'noopener';
+  a.textContent = `Atılım ${kind.toLocaleLowerCase('tr')} programı`;
+  $('ex-source').append(...(i ? [' · ', a] : [a]));
+});
 
 renderSidebar();
 renderExamSidebar();
