@@ -533,11 +533,13 @@ document.addEventListener('keydown', (e) => {
 // Veri sinavlar.js'den gelir (araclar/sinavlari-guncelle.js ile üretilir).
 // Kullanıcının elle eklediği sınavlar ayrıca localStorage'da (ep.sinavlarim) tutulur.
 const OWN_EXAMS_KEY = 'ep.sinavlarim';
-const EXAM_RED = '#ff1f3d'; // bütün sınavlar parlak kırmızı
+const EXAM_RED = '#ff1f3d'; // arasınavlar parlak kırmızı
+const FINAL_RED = '#a8001c'; // finaller koyu (bordo) kırmızı
 const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const fromIso = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const examTime = (e) => (e.start && e.end ? `${e.start}–${e.end}` : e.start || 'Saat belirtilmemiş');
 const isFinal = (e) => e.kind === 'Final';
+const examColor = (e) => (isFinal(e) ? FINAL_RED : EXAM_RED);
 
 let ownExams = load(OWN_EXAMS_KEY, []);
 let EXAMS = [];
@@ -563,7 +565,7 @@ let exSelectedDay = (() => { // bugün gösterilmeyen bir günse sonraki pazarte
 
 const examsOn = (day) => { const k = isoDate(day); return EXAMS.filter((e) => e.date === k && !hiddenCourses.has(e.code)); };
 const examChips = (day) => examsOn(day).map((e) => ({
-  color: EXAM_RED,
+  color: examColor(e),
   cls: 'exam',
   label: `${e.start || ''} ${e.code}${isFinal(e) ? ' F' : ''}`.trim(),
   title: info(e.kind || 'Sınav', e.course, e.title, examTime(e)),
@@ -608,7 +610,7 @@ function renderExamSidebar() {
 function examItem(e) {
   const li = document.createElement('li');
   li.className = 'exam';
-  li.style.setProperty('--c', EXAM_RED);
+  li.style.setProperty('--c', examColor(e));
   li.innerHTML = '<span class="t"></span><div><strong></strong><span class="sub"></span></div>';
   li.querySelector('.t').innerHTML = e.start ? `${e.start}<br>${e.end || ''}` : 'Saat<br>yok';
   li.querySelector('strong').textContent = e.course;
